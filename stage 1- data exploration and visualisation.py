@@ -21,13 +21,18 @@ from ucimlrepo import fetch_ucirepo
 wine_quality = fetch_ucirepo(id=186)
 
 # data (as pandas dataframes)
-X = wine_quality.data.features
-Y = wine_quality.data.targets
-y_list= Y['quality'].tolist()
-color=wine_quality.data.original['color'].tolist()
-
 ds=wine_quality.data.original
-ds.head()
+X = ds.drop('color',axis=1)
+color=wine_quality.data.original['color'].tolist()
+# we check if there is any NaN value:
+AnyNaN = np.isnan(X).values.any()
+print(AnyNaN)
+# we check if there is any row duplicated and eliminate them
+print("duplicated rows:", ds.duplicated().sum())
+ds = ds.drop_duplicates(ignore_index=True)
+X=X.drop('quality',axis=1)
+Y=ds['quality']
+y_list= Y.tolist()
 
 """
 
