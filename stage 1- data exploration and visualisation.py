@@ -13,6 +13,7 @@ import pandas as pd
 import matplotlib
 from matplotlib import pyplot as plt
 import numpy as np
+import seaborn as sns
 
 from ucimlrepo import fetch_ucirepo
 
@@ -69,7 +70,9 @@ mean_read = statistics.mean(y_red)
 mean_white = statistics.mean(y_white)
 var_read = statistics.variance(y_red)
 var_white = statistics.variance(y_white)
-df=pd.DataFrame({'Red':[mean_read,var_read],'White':[mean_white,var_white]})
+mean_y = statistics.mean(y_list)
+var_y = statistics.variance(y_list)
+df=pd.DataFrame({'Red':[mean_read,var_read],'White':[mean_white,var_white],'orginal':[mean_y,var_y]})
 df.index=['Mean','Variance']
 df
 
@@ -108,10 +111,7 @@ for j in range(len(cols_x), len(axes)):
 plt.tight_layout()
 plt.show()
 
-"""#Boxplot"""
-
-import seaborn as sns
-import matplotlib.pyplot as plt
+"""#POINTPLOT"""
 
 col_y = 'quality'
 cols_x=wine_quality.data.headers.tolist()
@@ -135,12 +135,11 @@ for j in range(len(cols_x), len(axs)):
 plt.tight_layout()
 plt.show()
 
-"""#SPLIT OF VALUES AND STANDARIZATION
+"""In the graphics of above we can
 
+#SPLIT OF VALUES AND STANDARIZATION
 
-
-
-
+Since the dataset is imbalanced, a stratified test split is used to guarantee that each set is representative of the original data.
 """
 
 from sklearn.model_selection import train_test_split
@@ -148,9 +147,62 @@ X_train, X_test, y_train, y_test = train_test_split(ds[cols_x], ds[col_y], test_
 
 mean = X_train.mean()
 std = X_train.std()
-
 X_train_std = (X_train - mean) / std
 X_test_std = (X_test - mean) / std
+
+de=pd.DataFrame({'Train':[y_train.mean(),y_train.std()],'Test':[y_test.mean(),y_test.std()],'orginal':[mean_y,var_y]})
+de.index=['Mean','Variance']
+de
+
+all_train_std = pd.concat([X_train_std, y_train],axis=1)
+all_train_std=all_train_std.reset_index(drop=True)
+all_test_std =pd.concat([X_test_std, y_test], axis=1)
+all_test_std=all_test_std.reset_index(drop=True)
+all_std=pd.concat([all_train_std, all_test_std], axis=0)
+all_std=all_std.reset_index(drop=True)
+
+cols_x = X_train_std.columns.tolist()
+
+fig, axes = plt.subplots(4, 3, figsize=(30, 12))
+axes = axes.flatten()
+
+for i, col in enumerate(cols_x):
+    hb = axes[i].hexbin(
+        all_std[col], all_std['quality'],
+        gridsize=25,
+        cmap='viridis',
+        mincnt=1
+    )
+    axes[i].set_title(col, fontsize=11, fontweight='bold')
+    axes[i].set_xlabel(col)
+    axes[i].set_ylabel('quality')
+    fig.colorbar(hb, ax=axes[i], shrink=0.8)
+
+for j in range(len(cols_x), len(axes)):
+    axes[j].set_visible(False)
+
+plt.tight_layout()
+plt.show()
+
+col_y = y_train.name
+cols_x = X_train_std.columns.tolist()
+
+fig, axs = plt.subplots(3, 4, figsize=(18, 12))
+axs = axs.flatten()
+
+for i, col in enumerate(cols_x):
+    sns.pointplot(
+        data=all_train_std, x=col_y, y=col, ax=axs[i],
+        color='crimson', errorbar=('ci', 95)
+    )
+    axs[i].set_title(col, fontsize=11, fontweight='bold')
+    axs[i].grid(True, linestyle='--', alpha=0.4)
+
+for j in range(len(cols_x), len(axs)):
+    axs[j].set_visible(False)
+
+plt.tight_layout()
+plt.show()
 
 """#OVERSAMPLING AND UNDERSAMPLING OF X_TRAIN_STD
 
@@ -165,12 +217,6 @@ from imblearn.over_sampling import RandomOverSampler
 ros = RandomOverSampler(random_state=0)
 X_train_ros, y_train_ros = ros.fit_resample(X_train_std, y_train)
 
-"""Visualization of the new data
-
-"""
-
-
-
 """#Strategy 2. Random Undersampling"""
 
 from imblearn.under_sampling import RandomUnderSampler
@@ -179,27 +225,19 @@ from imblearn.under_sampling import RandomUnderSampler
 rus = RandomUnderSampler(random_state=0)
 X_train_rus, y_train_rus = rus.fit_resample(X_train_std, y_train)
 
-"""Visualization of the new data"""
-
-
-
 """#Strategy 3. Oversampling with SMOTE"""
 
 from imblearn.over_sampling import SMOTE
-# Perform random sampling
-smote = SMOTE(random_state=0)
+# Perform random sampling with adjusted k_neighbors because the minority class has only 4 samples
+smote = SMOTE(random_state=0, k_neighbors=3)
 X_train_smote, y_train_smote = smote.fit_resample(X_train_std, y_train)
-
-"""Visualization of the new data"""
-
-
 
 """#Strategy 4. Oversampling with ADASYN"""
 
 from imblearn.over_sampling import ADASYN
 
-# Perform random sampling
-adasyn = ADASYN(random_state=0)
+# Perform random sampling with adjusted n_neighbors
+adasyn = ADASYN(random_state=0, n_neighbors=3)
 X_train_adasyn, y_train_adasyn = adasyn.fit_resample(X_train_std, y_train)
 
 """Visualization of the new data"""
@@ -222,8 +260,11 @@ X_train_tomek, y_train_tomek = tomek.fit_resample(X_train_std, y_train)
 """#Strategy 6. SMOTEK: Oversample with SMOTE, then Undersample with Tomek Links"""
 
 from imblearn.combine import SMOTETomek
-# Perform random sampling
-smotetomek = SMOTETomek(random_state=0)
+from imblearn.over_sampling import SMOTE
+
+# Configure SMOTE with a lower number of neighbors, then pass it to SMOTETomek
+smote_sampler = SMOTE(random_state=0, k_neighbors=3)
+smotetomek = SMOTETomek(random_state=0, smote=smote_sampler)
 X_train_smotetomek, y_train_smotetomek = smotetomek.fit_resample(X_train_std, y_train)
 
 """Visualization of the new data"""
